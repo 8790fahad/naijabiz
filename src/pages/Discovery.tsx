@@ -13,13 +13,18 @@ type State = {
   LocalGovernmentAreas: Array<{ id: number; name: string }>;
 };
 
+type Category = { slug: string; name: string };
+
 export default function Discovery() {
   const [states, setStates] = useState<State[]>([]);
   const [stateCode, setStateCode] = useState("LA");
   const [points, setPoints] = useState<Array<{ id: string; name: string; latitude: number; longitude: number }>>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [selectedCats, setSelectedCats] = useState<string[]>([]);
 
   useEffect(() => {
     api.get("/api/locations/states").then((r) => setStates(r.data));
+    api.get("/api/categories").then((r) => setCategories(r.data));
   }, []);
 
   async function loadMap() {
@@ -42,7 +47,7 @@ export default function Discovery() {
 
   async function discoverState() {
     try {
-      await api.post("/api/collection-jobs/state", { stateCode, sourceSlug: "osm-overpass" });
+      await api.post("/api/collection-jobs/state", { stateCode, sourceSlug: "osm-overpass", categorySlugs: selectedCats });
       toast.success("State discovery queued (Overpass)");
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
@@ -63,6 +68,11 @@ export default function Discovery() {
         <select className="rounded-lg border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={stateCode} onChange={(e) => setStateCode(e.target.value)}>
           {states.map((s) => (
             <option key={s.code} value={s.code}>{s.name}</option>
+          ))}
+        </select>
+        <select multiple className="h-24 w-48 rounded-lg border px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" value={selectedCats} onChange={(e) => setSelectedCats(Array.from(e.target.selectedOptions, (o) => o.value))}>
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug}>{c.name}</option>
           ))}
         </select>
         <button onClick={discoverState} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white">Discover this state</button>
