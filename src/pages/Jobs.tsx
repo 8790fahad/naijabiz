@@ -16,6 +16,18 @@ type Job = {
   config?: { categorySlugs?: string[]; sourceSlug?: string; mode?: string; stateCode?: string };
 };
 
+type JobBusiness = {
+  id: string;
+  name: string;
+  phone?: string | null;
+  website?: string | null;
+  city?: string | null;
+  BusinessCategory?: { name: string } | null;
+  NigerianState?: { name: string } | null;
+};
+
+type ExportInfo = { id: string; format: string; status: string; rowCount?: number };
+
 type Source = { id: number; slug: string; name: string; enabled: boolean };
 type Category = { slug: string; name: string; Industry?: { name: string; slug: string } };
 type State = { code: string; name: string };
@@ -24,6 +36,10 @@ export default function Jobs() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ job: Job; tasks: Array<{ id: string; type: string; status: string; lastError?: string }> } | null>(null);
+
+  const [businesses, setBusinesses] = useState<JobBusiness[]>([]);
+  const [bizCount, setBizCount] = useState(0);
+  const [exportInfo, setExportInfo] = useState<ExportInfo | null>(null);
 
   const [sources, setSources] = useState<Source[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -50,6 +66,58 @@ export default function Jobs() {
     if (!active) return;
     api.get(`/api/collection-jobs/${active}`).then((r) => setDetail(r.data));
   }, [active, jobs]);
+
+  useEffect(() => {
+    setBusinesses([]);
+    setBizCount(0);
+    setExportInfo(null);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    api
+      .get(`/api/collection-jobs/${active}/businesses`, { params: { pageSize: 50 } })
+      .then((r) => {
+        setBusinesses(r.data.rows || []);
+        setBizCount(r.data.count || 0);
+      })
+      .catch(() => {});
+  }, [active, detail?.job.savedCount, detail?.job.status]);
+
+  useEffect(() => {
+    if (!exportInfo || exportInfo.status === "completed" || exportInfo.status === "failed") return;
+    const t = setInterval(async () => {
+      try {
+        const { data } = await api.get("/api/exports");
+        const found = (data as ExportInfo[]).find((e) => e.id === exportInfo.id);
+        if (found) setExportInfo(found);
+      } catch {
+        // ignore polling error
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [exportInfo]);
+
+  async function exportJob(jobId: string, format: string) {
+    try {
+      const { data } = await api.post(`/api/collection-jobs/${jobId}/export`, { format });
+      setExportInfo(data);
+      toast.success("Export queued");
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(msg || "Failed to queue export");
+    }
+  }
+
+  async function downloadExport(exp: ExportInfo) {
+    const res = await api.get(`/api/exports/${exp.id}/download`, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `naijabiz-job-${active}-${exp.id}.${exp.format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   useEffect(() => {
     Promise.all([
@@ -95,6 +163,8 @@ export default function Jobs() {
       setStarting(false);
     }
   }
+
+  const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name || slug;
 
   function toggleCat(slug: string) {
     setSelectedCats((prev) => (prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]));
@@ -190,7 +260,13 @@ export default function Jobs() {
                 </div>
                 <div className="text-xs text-slate-500">
                   {j.progressDone}/{j.progressTotal} · saved {j.savedCount}
-                  {j.config?.categorySlugs?.length ? ` · ${j.config.categorySlugs.length} categories` : " · all categories"}
+                  {j.config?.mode ? ` · ${j.config.mode}` : ""}
+                  {j.config?.stateCode ? ` · ${j.config.stateCode}` : ""}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {j.config?.categorySlugs?.length
+                    ? `Categories: ${j.config.categorySlugs.map(categoryName).join(", ")}`
+                    : "Categories: all"}
                 </div>
               </button>
             ))}
@@ -202,14 +278,47 @@ export default function Jobs() {
             <>
               <p className="text-sm text-slate-500">{detail.job.coverageNote}</p>
               {detail.job.config?.categorySlugs?.length ? (
-                <p className="mt-1 text-xs text-slate-400">Categories: {detail.job.config.categorySlugs.join(", ")}</p>
-              ) : null}
+                <p className="mt-1 text-xs text-slate-400">Categories: {detail.job.config.categorySlugs.map(categoryName).join(", ")}</p>
+              ) : (
+                <p className="mt-1 text-xs text-slate-400">Categories: all</p>
+              )}
               <div className="my-3 flex gap-2">
                 <button onClick={() => act(detail.job.id, "pause")} className="rounded border px-3 py-1 text-sm dark:border-slate-700">Pause</button>
                 <button onClick={() => act(detail.job.id, "resume")} className="rounded border px-3 py-1 text-sm dark:border-slate-700">Resume</button>
                 <button onClick={() => act(detail.job.id, "cancel")} className="rounded border px-3 py-1 text-sm text-red-600 dark:border-slate-700">Stop</button>
               </div>
-              <ul className="max-h-[480px] space-y-1 overflow-auto text-xs">
+              <div className="mb-3 rounded border p-3 dark:border-slate-700">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">Collected businesses ({bizCount})</span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => exportJob(detail.job.id, "csv")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export CSV</button>
+                    <button onClick={() => exportJob(detail.job.id, "xlsx")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export Excel</button>
+                    <button onClick={() => exportJob(detail.job.id, "json")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export JSON</button>
+                  </div>
+                </div>
+                {exportInfo && (
+                  <div className="mb-2 text-xs text-slate-500">
+                    Export {exportInfo.format.toUpperCase()} — {exportInfo.status}
+                    {exportInfo.status === "completed" && (
+                      <button onClick={() => downloadExport(exportInfo)} className="ml-2 text-emerald-700 underline">Download</button>
+                    )}
+                  </div>
+                )}
+                {businesses.length === 0 && <p className="text-xs text-slate-500">No businesses collected by this job yet.</p>}
+                {businesses.length > 0 && (
+                  <ul className="max-h-64 divide-y overflow-auto text-xs dark:divide-slate-800">
+                    {businesses.map((b) => (
+                      <li key={b.id} className="py-1">
+                        <div className="font-medium">{b.name}</div>
+                        <div className="text-slate-500">
+                          {[b.BusinessCategory?.name, b.city, b.NigerianState?.name, b.phone, b.website].filter(Boolean).join(" · ")}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <ul className="max-h-[320px] space-y-1 overflow-auto text-xs">
                 {detail.tasks.map((t) => (
                   <li key={t.id}>{t.type} — {t.status} {t.lastError ? `· ${t.lastError}` : ""}</li>
                 ))}

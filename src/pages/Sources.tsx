@@ -29,11 +29,20 @@ const emptyForm = {
   apiKey: "",
 };
 
+const emptyLinkForm = {
+  name: "",
+  sourceUrl: "",
+  notes: "",
+};
+
 export default function Sources() {
   const [rows, setRows] = useState<Source[]>([]);
   const [editing, setEditing] = useState<Source | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [linkForm, setLinkForm] = useState(emptyLinkForm);
+  const [addingSaving, setAddingSaving] = useState(false);
 
   async function load() {
     const { data } = await api.get("/api/sources");
@@ -83,6 +92,30 @@ export default function Sources() {
     }
   }
 
+  async function saveLinkSource() {
+    if (!linkForm.name.trim() || !linkForm.sourceUrl.trim()) {
+      toast.error("Enter a name and a link");
+      return;
+    }
+    setAddingSaving(true);
+    try {
+      await api.post("/api/sources", {
+        name: linkForm.name.trim(),
+        sourceUrl: linkForm.sourceUrl.trim(),
+        notes: linkForm.notes.trim(),
+      });
+      toast.success("Website source added");
+      setAdding(false);
+      setLinkForm(emptyLinkForm);
+      await load();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(msg || "Failed to add source");
+    } finally {
+      setAddingSaving(false);
+    }
+  }
+
   async function toggle(id: number, enabled: boolean) {
     await api.patch(`/api/sources/${id}`, { enabled });
     toast.success("Source updated");
@@ -91,10 +124,23 @@ export default function Sources() {
 
   return (
     <div>
-      <h1 className="mb-2 text-2xl font-semibold">Data sources</h1>
-      <p className="mb-4 text-sm text-slate-500">
-        API secrets are never sent to the browser. Google Places stays unconfigured until a server-side key is set.
-      </p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="mb-2 text-2xl font-semibold">Data sources</h1>
+          <p className="text-sm text-slate-500">
+            API secrets are never sent to the browser. Google Places stays unconfigured until a server-side key is set.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setLinkForm(emptyLinkForm);
+            setAdding(true);
+          }}
+          className="rounded bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          Add website link
+        </button>
+      </div>
       <div className="space-y-3">
         {rows.map((s) => (
           <div key={s.id} className="rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-ink-900">
@@ -123,6 +169,58 @@ export default function Sources() {
           </div>
         ))}
       </div>
+
+      {adding && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-white p-5 dark:bg-ink-900">
+            <h2 className="mb-1 text-lg font-semibold">Add website link</h2>
+            <p className="mb-3 text-xs text-slate-500">
+              Give a public directory or listing page link. Jobs that use this source will scrape business listings from it.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-slate-500">Name</label>
+                <input
+                  className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  placeholder="e.g. NGContacts Agric Business"
+                  value={linkForm.name}
+                  onChange={(e) => setLinkForm({ ...linkForm, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Link to scrape</label>
+                <input
+                  className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  placeholder="https://www.ngcontacts.com/directory/agric-business/"
+                  value={linkForm.sourceUrl}
+                  onChange={(e) => setLinkForm({ ...linkForm, sourceUrl: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Notes (optional)</label>
+                <textarea
+                  className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  rows={2}
+                  value={linkForm.notes}
+                  onChange={(e) => setLinkForm({ ...linkForm, notes: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setAdding(false)} className="rounded border px-3 py-2 text-sm dark:border-slate-700">
+                Cancel
+              </button>
+              <button
+                onClick={saveLinkSource}
+                disabled={addingSaving}
+                className="rounded bg-emerald-600 px-3 py-2 text-sm text-white disabled:opacity-60"
+              >
+                {addingSaving ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
