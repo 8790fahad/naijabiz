@@ -18,7 +18,18 @@ router.get("/", async (req, res, next) => {
       order: [["score", "DESC"]],
       limit: 100,
     });
-    res.json(rows);
+    res.json(rows.map((row) => {
+      const json = row.toJSON();
+      let reasons = json.reasons;
+      if (typeof reasons === "string") {
+        try {
+          reasons = JSON.parse(reasons);
+        } catch {
+          reasons = [];
+        }
+      }
+      return { ...json, reasons: Array.isArray(reasons) ? reasons : [], score: Number(json.score) };
+    }));
   } catch (err) {
     next(err);
   }

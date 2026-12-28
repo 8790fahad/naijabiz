@@ -1,11 +1,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { UserPlus, Users as UsersIcon } from "lucide-react";
 import api from "../api/client";
+import { Badge, EmptyState, PageHeader, toneForStatus } from "../components/ui";
 
 export default function Users() {
   const [users, setUsers] = useState<Array<{ id: string; email: string; firstName: string; lastName: string; status: string; Role?: { name: string } }>>([]);
   const [roles, setRoles] = useState<Array<{ id: number; name: string }>>([]);
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", roleId: "" });
+  const [saving, setSaving] = useState(false);
 
   async function load() {
     try {
@@ -22,36 +25,85 @@ export default function Users() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
-    await api.post("/api/users", { ...form, roleId: Number(form.roleId) });
-    toast.success("User created");
-    load();
+    setSaving(true);
+    try {
+      await api.post("/api/users", { ...form, roleId: Number(form.roleId) });
+      toast.success("User created");
+      setForm({ firstName: "", lastName: "", email: "", password: "", roleId: "" });
+      load();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      toast.error(msg || "Could not create user");
+    } finally {
+      setSaving(false);
+    }
   }
 
+  const initials = (u: { firstName: string; lastName: string }) =>
+    `${u.firstName?.[0] || ""}${u.lastName?.[0] || ""}`.toUpperCase() || "U";
+
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <div>
-        <h1 className="mb-3 text-2xl font-semibold">Users</h1>
-        <div className="rounded-xl border bg-white dark:border-slate-800 dark:bg-ink-900">
+    <div>
+      <PageHeader icon={UsersIcon} title="Users" subtitle="Manage who can access the platform and their roles." />
+      <div className="grid gap-5 lg:grid-cols-5">
+        <div className="card overflow-hidden lg:col-span-3">
+          {users.length === 0 && <EmptyState icon={UsersIcon} title="No users" text="Invite a user using the form." />}
           {users.map((u) => (
-            <div key={u.id} className="border-b px-4 py-3 text-sm last:border-0 dark:border-slate-800">
-              {u.firstName} {u.lastName} · {u.email} · {u.Role?.name} · {u.status}
+            <div key={u.id} className="flex items-center justify-between gap-3 border-b divider px-5 py-3.5 text-sm last:border-0">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  {initials(u)}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-slate-800 dark:text-slate-100">
+                    {u.firstName} {u.lastName}
+                  </div>
+                  <div className="truncate text-xs text-slate-500">{u.email}</div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {u.Role?.name && <Badge tone="violet">{u.Role.name}</Badge>}
+                <Badge tone={toneForStatus(u.status)}>{u.status}</Badge>
+              </div>
             </div>
           ))}
         </div>
+        <form onSubmit={create} className="card-pad h-fit space-y-4 lg:col-span-2">
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Invite user</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">First name</label>
+              <input required className="input" placeholder="Ada" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Last name</label>
+              <input required className="input" placeholder="Okafor" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <label className="label">Email</label>
+            <input required type="email" className="input" placeholder="ada@company.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Password</label>
+            <input required type="password" className="input" placeholder="Temporary password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Role</label>
+            <select required className="input" value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
+              <option value="">Select role</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button disabled={saving} className="btn-primary w-full">
+            <UserPlus size={15} /> {saving ? "Creating…" : "Create user"}
+          </button>
+        </form>
       </div>
-      <form onSubmit={create} className="space-y-2 rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-ink-900">
-        <h2 className="font-semibold">Invite user</h2>
-        {["firstName", "lastName", "email", "password"].map((k) => (
-          <input key={k} required className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder={k} value={(form as Record<string, string>)[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-        ))}
-        <select required className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
-          <option value="">Role</option>
-          {roles.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}</option>
-          ))}
-        </select>
-        <button className="rounded bg-emerald-600 px-3 py-2 text-sm text-white">Create</button>
-      </form>
     </div>
   );
 }

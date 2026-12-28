@@ -1,6 +1,17 @@
 import { FormEvent, useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import {
+  Download,
+  FileCode2,
+  FileSpreadsheet,
+  Pause,
+  Play,
+  Radio,
+  Square,
+  Timer,
+} from "lucide-react";
 import api from "../api/client";
+import { Badge, EmptyState, PageHeader, Spinner, cn, toneForStatus } from "../components/ui";
 
 type Job = {
   id: string;
@@ -177,63 +188,98 @@ export default function Jobs() {
     grouped[key].push(c);
   }
 
+  const pct = detail?.job.progressTotal
+    ? Math.min(100, (detail.job.progressDone / detail.job.progressTotal) * 100)
+    : 0;
+
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Collection jobs</h1>
+      <PageHeader
+        icon={Radio}
+        title="Collection jobs"
+        subtitle="Run scraping jobs by state or nationwide, choose a source and pick the business categories to collect."
+      />
 
-      <form onSubmit={startJob} className="rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-ink-900">
-        <h2 className="mb-3 text-sm font-semibold">Start a new job</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={startJob} className="card-pad">
+        <h2 className="mb-4 text-sm font-semibold text-slate-800 dark:text-slate-100">Start a new job</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="text-xs text-slate-500">Scope</label>
-            <select className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={scope} onChange={(e) => setScope(e.target.value as "nationwide" | "state")}>
+            <label className="label">Scope</label>
+            <select className="input" value={scope} onChange={(e) => setScope(e.target.value as "nationwide" | "state")}>
               <option value="state">Single state</option>
               <option value="nationwide">Nationwide</option>
             </select>
           </div>
           {scope === "state" && (
             <div>
-              <label className="text-xs text-slate-500">State</label>
-              <select className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={stateCode} onChange={(e) => setStateCode(e.target.value)}>
+              <label className="label">State</label>
+              <select className="input" value={stateCode} onChange={(e) => setStateCode(e.target.value)}>
                 {states.map((s) => (
-                  <option key={s.code} value={s.code}>{s.name}</option>
+                  <option key={s.code} value={s.code}>
+                    {s.name}
+                  </option>
                 ))}
               </select>
             </div>
           )}
           <div>
-            <label className="text-xs text-slate-500">Source</label>
-            <select className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={sourceSlug} onChange={(e) => setSourceSlug(e.target.value)}>
-              {sources.filter((s) => s.enabled).map((s) => (
-                <option key={s.slug} value={s.slug}>{s.name}</option>
-              ))}
+            <label className="label">Source</label>
+            <select className="input" value={sourceSlug} onChange={(e) => setSourceSlug(e.target.value)}>
+              {sources
+                .filter((s) => s.enabled)
+                .map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div>
-            <label className="text-xs text-slate-500">Mode</label>
-            <select className="w-full rounded border px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <label className="label">Mode</label>
+            <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="full">Full</option>
               <option value="incremental">Incremental</option>
             </select>
           </div>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-5">
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-xs font-semibold text-slate-500">Business categories (leave empty for all)</label>
-            <button type="button" onClick={() => setSelectedCats([])} className="text-xs text-emerald-600">Clear</button>
+            <label className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Business categories{" "}
+              <span className="font-normal text-slate-400">
+                {selectedCats.length ? `· ${selectedCats.length} selected` : "· leave empty for all"}
+              </span>
+            </label>
+            {selectedCats.length > 0 && (
+              <button type="button" onClick={() => setSelectedCats([])} className="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400">
+                Clear all
+              </button>
+            )}
           </div>
-          <div className="max-h-48 overflow-auto rounded border p-3 dark:border-slate-700">
+          <div className="scroll-thin max-h-56 overflow-auto rounded-xl border border-slate-200 p-4 dark:border-slate-700">
             {Object.entries(grouped).map(([industry, cats]) => (
-              <div key={industry} className="mb-3">
-                <div className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-300">{industry}</div>
-                <div className="flex flex-wrap gap-2">
-                  {cats.map((c) => (
-                    <label key={c.slug} className="flex items-center gap-1 text-xs">
-                      <input type="checkbox" checked={selectedCats.includes(c.slug)} onChange={() => toggleCat(c.slug)} />
-                      {c.name}
-                    </label>
-                  ))}
+              <div key={industry} className="mb-4 last:mb-0">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{industry}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {cats.map((c) => {
+                    const on = selectedCats.includes(c.slug);
+                    return (
+                      <button
+                        type="button"
+                        key={c.slug}
+                        onClick={() => toggleCat(c.slug)}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs transition",
+                          on
+                            ? "border-emerald-500 bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                            : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        {c.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -241,76 +287,146 @@ export default function Jobs() {
           </div>
         </div>
 
-        <div className="mt-4">
-          <button type="submit" disabled={starting} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">
+        <div className="mt-5">
+          <button type="submit" disabled={starting} className="btn-primary">
+            {starting ? <Spinner /> : <Play size={14} />}
             {starting ? "Queuing…" : "Start job"}
           </button>
         </div>
       </form>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <div>
-          <div className="space-y-2">
-            {jobs.length === 0 && <p className="text-sm text-slate-500">No jobs yet.</p>}
-            {jobs.map((j) => (
-              <button key={j.id} onClick={() => setActive(j.id)} className="block w-full rounded-xl border bg-white p-3 text-left text-sm dark:border-slate-800 dark:bg-ink-900">
-                <div className="flex justify-between">
-                  <span className="font-medium">{j.type.replaceAll("_", " ")}</span>
-                  <span className="uppercase text-xs">{j.status}</span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  {j.progressDone}/{j.progressTotal} · saved {j.savedCount}
-                  {j.config?.mode ? ` · ${j.config.mode}` : ""}
-                  {j.config?.stateCode ? ` · ${j.config.stateCode}` : ""}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {j.config?.categorySlugs?.length
-                    ? `Categories: ${j.config.categorySlugs.map(categoryName).join(", ")}`
-                    : "Categories: all"}
-                </div>
-              </button>
-            ))}
+          <h2 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">Recent jobs</h2>
+          <div className="scroll-thin max-h-[640px] space-y-2.5 overflow-auto pr-1">
+            {jobs.length === 0 && (
+              <div className="card">
+                <EmptyState icon={Radio} title="No jobs yet" text="Start a job above to see it here." />
+              </div>
+            )}
+            {jobs.map((j) => {
+              const jp = j.progressTotal ? Math.min(100, (j.progressDone / j.progressTotal) * 100) : 0;
+              return (
+                <button
+                  key={j.id}
+                  onClick={() => setActive(j.id)}
+                  className={cn(
+                    "card card-hover block w-full p-4 text-left text-sm",
+                    active === j.id && "border-emerald-500 ring-2 ring-emerald-500/20 dark:border-emerald-500"
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-medium capitalize">{j.type.replaceAll("_", " ")}</span>
+                    <Badge tone={toneForStatus(j.status)}>{j.status}</Badge>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                    <span>
+                      {j.progressDone}/{j.progressTotal} tasks
+                    </span>
+                    <span>saved {j.savedCount}</span>
+                    {j.config?.mode && <span>{j.config.mode}</span>}
+                    {j.config?.stateCode && <span>{j.config.stateCode}</span>}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {j.config?.categorySlugs?.length
+                      ? `Categories: ${j.config.categorySlugs.map(categoryName).join(", ")}`
+                      : "Categories: all"}
+                  </div>
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{ width: `${jp}%` }} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
-        <div className="rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-ink-900">
-          {!detail && <p className="text-sm text-slate-500">Select a job</p>}
+
+        <div className="card-pad self-start">
+          {!detail && (
+            <EmptyState icon={Timer} title="Select a job" text="Pick a job on the left to see its progress, collected businesses and exports." />
+          )}
           {detail && (
             <>
-              <p className="text-sm text-slate-500">{detail.job.coverageNote}</p>
-              {detail.job.config?.categorySlugs?.length ? (
-                <p className="mt-1 text-xs text-slate-400">Categories: {detail.job.config.categorySlugs.map(categoryName).join(", ")}</p>
-              ) : (
-                <p className="mt-1 text-xs text-slate-400">Categories: all</p>
-              )}
-              <div className="my-3 flex gap-2">
-                <button onClick={() => act(detail.job.id, "pause")} className="rounded border px-3 py-1 text-sm dark:border-slate-700">Pause</button>
-                <button onClick={() => act(detail.job.id, "resume")} className="rounded border px-3 py-1 text-sm dark:border-slate-700">Resume</button>
-                <button onClick={() => act(detail.job.id, "cancel")} className="rounded border px-3 py-1 text-sm text-red-600 dark:border-slate-700">Stop</button>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold capitalize text-slate-900 dark:text-white">
+                    {detail.job.type.replaceAll("_", " ")}
+                  </h2>
+                  {detail.job.coverageNote && <p className="mt-1 text-sm text-slate-500">{detail.job.coverageNote}</p>}
+                  <p className="mt-1 text-xs text-slate-400">
+                    {detail.job.config?.categorySlugs?.length
+                      ? `Categories: ${detail.job.config.categorySlugs.map(categoryName).join(", ")}`
+                      : "Categories: all"}
+                  </p>
+                </div>
+                <Badge tone={toneForStatus(detail.job.status)}>{detail.job.status}</Badge>
               </div>
-              <div className="mb-3 rounded border p-3 dark:border-slate-700">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+
+              <div className="mt-4">
+                <div className="mb-1.5 flex justify-between text-xs text-slate-500">
+                  <span>
+                    {detail.job.progressDone}/{detail.job.progressTotal} tasks
+                  </span>
+                  <span>{Math.round(pct)}%</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all" style={{ width: `${pct}%` }} />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span>Saved {detail.job.savedCount}</span>
+                  <span>Discovered {detail.job.discoveredCount}</span>
+                  <span>Failed {detail.job.failedCount}</span>
+                </div>
+                {detail.job.errorMessage && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{detail.job.errorMessage}</p>}
+              </div>
+
+              <div className="my-4 flex flex-wrap gap-2">
+                <button onClick={() => act(detail.job.id, "pause")} className="btn-secondary btn-sm">
+                  <Pause size={13} /> Pause
+                </button>
+                <button onClick={() => act(detail.job.id, "resume")} className="btn-secondary btn-sm">
+                  <Play size={13} /> Resume
+                </button>
+                <button onClick={() => act(detail.job.id, "cancel")} className="btn-danger btn-sm">
+                  <Square size={13} /> Stop
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold">Collected businesses ({bizCount})</span>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => exportJob(detail.job.id, "csv")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export CSV</button>
-                    <button onClick={() => exportJob(detail.job.id, "xlsx")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export Excel</button>
-                    <button onClick={() => exportJob(detail.job.id, "json")} className="rounded border px-2 py-1 text-xs dark:border-slate-700">Export JSON</button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button onClick={() => exportJob(detail.job.id, "csv")} className="btn-secondary btn-sm">
+                      <Download size={12} /> CSV
+                    </button>
+                    <button onClick={() => exportJob(detail.job.id, "xlsx")} className="btn-secondary btn-sm">
+                      <FileSpreadsheet size={12} /> Excel
+                    </button>
+                    <button onClick={() => exportJob(detail.job.id, "json")} className="btn-secondary btn-sm">
+                      <FileCode2 size={12} /> JSON
+                    </button>
                   </div>
                 </div>
                 {exportInfo && (
-                  <div className="mb-2 text-xs text-slate-500">
-                    Export {exportInfo.format.toUpperCase()} — {exportInfo.status}
+                  <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                    <span>
+                      Export {exportInfo.format.toUpperCase()}
+                    </span>
+                    <Badge tone={toneForStatus(exportInfo.status)}>{exportInfo.status}</Badge>
                     {exportInfo.status === "completed" && (
-                      <button onClick={() => downloadExport(exportInfo)} className="ml-2 text-emerald-700 underline">Download</button>
+                      <button onClick={() => downloadExport(exportInfo)} className="font-medium text-emerald-700 underline dark:text-emerald-400">
+                        Download
+                      </button>
                     )}
                   </div>
                 )}
                 {businesses.length === 0 && <p className="text-xs text-slate-500">No businesses collected by this job yet.</p>}
                 {businesses.length > 0 && (
-                  <ul className="max-h-64 divide-y overflow-auto text-xs dark:divide-slate-800">
+                  <ul className="scroll-thin max-h-64 divide-y divider overflow-auto pr-1 text-xs">
                     {businesses.map((b) => (
-                      <li key={b.id} className="py-1">
-                        <div className="font-medium">{b.name}</div>
-                        <div className="text-slate-500">
+                      <li key={b.id} className="py-2 first:pt-0 last:pb-0">
+                        <div className="font-medium text-slate-800 dark:text-slate-100">{b.name}</div>
+                        <div className="mt-0.5 text-slate-500">
                           {[b.BusinessCategory?.name, b.city, b.NigerianState?.name, b.phone, b.website].filter(Boolean).join(" · ")}
                         </div>
                       </li>
@@ -318,11 +434,20 @@ export default function Jobs() {
                   </ul>
                 )}
               </div>
-              <ul className="max-h-[320px] space-y-1 overflow-auto text-xs">
-                {detail.tasks.map((t) => (
-                  <li key={t.id}>{t.type} — {t.status} {t.lastError ? `· ${t.lastError}` : ""}</li>
-                ))}
-              </ul>
+
+              <div className="mt-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Tasks</h3>
+                <ul className="scroll-thin max-h-52 space-y-1 overflow-auto pr-1 text-xs">
+                  {detail.tasks.length === 0 && <li className="text-slate-500">No tasks recorded yet.</li>}
+                  {detail.tasks.map((t) => (
+                    <li key={t.id} className="flex items-center gap-2">
+                      <Badge tone={toneForStatus(t.status)}>{t.status}</Badge>
+                      <span className="text-slate-600 dark:text-slate-300">{t.type}</span>
+                      {t.lastError && <span className="truncate text-red-500">· {t.lastError}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </>
           )}
         </div>
